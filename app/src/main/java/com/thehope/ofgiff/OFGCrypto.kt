@@ -253,34 +253,37 @@ object OFGCrypto {
             record.ephemeralPublicKey
         )
 
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        try {
+    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
 
-        cipher.init(
-            Cipher.DECRYPT_MODE,
-            SecretKeySpec(wrappingKey, "AES"),
-            GCMParameterSpec(
-                TAG_BITS,
-                record.wrapNonce
-            )
+    cipher.init(
+        Cipher.DECRYPT_MODE,
+        SecretKeySpec(wrappingKey, "AES"),
+        GCMParameterSpec(
+            TAG_BITS,
+            record.wrapNonce
         )
+    )
 
-        cipher.updateAAD(
-            buildAssociatedData(
-                record.fingerprint,
-                record.ephemeralPublicKey
-            )
+    cipher.updateAAD(
+        buildAssociatedData(
+            record.fingerprint,
+            record.ephemeralPublicKey
         )
+    )
 
-        val fileKey = cipher.doFinal(record.wrappedFileKey)
+    val fileKey = cipher.doFinal(record.wrappedFileKey)
 
-        sharedSecret.fill(0)
-        wrappingKey.fill(0)
+    require(fileKey.size == KEY_SIZE) {
+        fileKey.fill(0)
+        throw IllegalArgumentException("解封装后的文件密钥长度错误")
+    }
 
-        require(fileKey.size == KEY_SIZE) {
-            "解封装后的文件密钥长度错误"
-        }
-
-        return fileKey
+    return fileKey
+} finally {
+    sharedSecret.fill(0)
+    wrappingKey.fill(0)
+}
     }
 
     private fun generateEphemeralKeyPair(): KeyPair {
