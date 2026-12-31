@@ -262,7 +262,13 @@ class MainActivity : Activity() {
             return
         }
 
-        val uri = data?.data ?: return
+        val uri = data?.data
+        if (uri == null) {
+            if (requestCode == requestCreateOutput) {
+                clearPendingOutput()
+            }
+            return
+        }
 
         when (requestCode) {
             requestOpenEncrypt -> askRecipient(uri)
