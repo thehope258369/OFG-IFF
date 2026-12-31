@@ -474,23 +474,20 @@ class MainActivity : Activity() {
                 contentResolver.openOutputStream(uri)?.use {
                     it.write(bytes)
                     it.flush()
-     
-            } ?: throw IllegalStateException("无法创建输出文件")
+                } ?: throw IllegalStateException("无法创建输出文件")
 
-            clearPendingOutput()
+                clearPendingOutput()
 
-            runOnUiThread {
-                toast("文件保存成功")
-                status.text = "操作完成"
+                runOnUiThread {
+                    toast("文件保存成功")
+                    status.text = "操作完成"
+                }
+            } catch (e: Exception) {
+                clearPendingOutput()
+                throw e
             }
-                } catch (e: Exception) {
-            clearPendingOutput()
-            throw e
-        }
         }
     }
-
-    private fun clearPendingOutput() {
 
     private fun clearPendingOutput() {
         pendingBytes?.fill(0)
