@@ -483,11 +483,14 @@ class MainActivity : Activity() {
                 toast("文件保存成功")
                 status.text = "操作完成"
             }
-        } catch (e: Exception) {
+                } catch (e: Exception) {
             clearPendingOutput()
             throw e
         }
+        }
     }
+
+    private fun clearPendingOutput() {
 
     private fun clearPendingOutput() {
         pendingBytes?.fill(0)
