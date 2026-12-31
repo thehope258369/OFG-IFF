@@ -4,6 +4,7 @@ package com.thehope.ofgiff
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import java.security.AlgorithmParameters
 import java.security.KeyFactory
 import java.security.KeyPair
 import java.security.KeyPairGenerator
@@ -12,6 +13,7 @@ import java.security.MessageDigest
 import java.security.PrivateKey
 import java.security.PublicKey
 import java.security.spec.ECGenParameterSpec
+import java.security.spec.ECParameterSpec
 import java.security.spec.X509EncodedKeySpec
 import javax.crypto.KeyAgreement
 
@@ -30,6 +32,18 @@ class DeviceIdentity(
         private const val PUBLIC_KEY_PREFIX = "OFG-DEVICE-1:"
         private const val MAX_PUBLIC_KEY_BYTES = 512
         private const val MIN_PUBLIC_KEY_BYTES = 80
+
+        private fun isP256(publicKey: PublicKey): Boolean {
+            val ecKey = publicKey as? java.security.interfaces.ECPublicKey ?: return false
+            val parameters = AlgorithmParameters.getInstance("EC")
+            parameters.init(ECGenParameterSpec("secp256r1"))
+            val expected = parameters.getParameterSpec(ECParameterSpec::class.java)
+            val actual = ecKey.params
+            return actual.curve == expected.curve &&
+                actual.generator == expected.generator &&
+                actual.order == expected.order &&
+                actual.cofactor == expected.cofactor
+        }
 
         private fun openKeyStore(): KeyStore {
             return KeyStore.getInstance("AndroidKeyStore").apply {
@@ -66,8 +80,8 @@ class DeviceIdentity(
             val ecKey = publicKey as? java.security.interfaces.ECPublicKey
                 ?: throw IllegalArgumentException("公钥不是 EC 类型")
 
-            require(ecKey.params.curve.field.fieldSize == 256) {
-                "只支持 P-256 设备公钥"
+            require(isP256(publicKey)) {
+                "只支持有效的 P-256 设备公钥"
             }
 
             return publicKey
@@ -151,8 +165,8 @@ class DeviceIdentity(
             peerPublicKey as? java.security.interfaces.ECPublicKey
                 ?: throw IllegalArgumentException("对方公钥类型错误")
 
-        require(peerEcKey.params.curve.field.fieldSize == 256) {
-            "对方公钥必须使用 P-256"
+        require(isP256(peerPublicKey)) {
+            "对方公钥必须使用有效的 P-256"
         }
 
         val agreement = KeyAgreement.getInstance("ECDH")
