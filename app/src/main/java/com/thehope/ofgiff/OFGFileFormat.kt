@@ -29,7 +29,12 @@ object OFGFileFormat {
     )
 
     const val MAX_RECIPIENTS = 64
-    const val MAX_PAYLOAD_BYTES = 128 * 1024 * 1024
+const val MAX_PAYLOAD_BYTES = 128 * 1024 * 1024
+
+const val MAX_CONTAINER_BYTES =
+    MAX_PAYLOAD_BYTES + 16 +
+    64 * (32 + 2 + 512 + 12 + 48) +
+    8 + 2 + 12 + 4 + 2 + 144
 
     private const val FINGERPRINT_SIZE = 32
     private const val NONCE_SIZE = 12
