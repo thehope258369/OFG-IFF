@@ -207,28 +207,48 @@ class MainActivity : Activity() {
     }
 
     private fun showTrustedIssuerDialog() {
-        val input = EditText(this).apply {
+        val keyInput = EditText(this).apply {
             hint = "粘贴 OFG-ISSUER-1: 开头的发行方公钥"
             minLines = 3
             gravity = Gravity.TOP
             setText(prefs.getString("trusted_issuer_key", ""))
         }
+        val fingerprintInput = EditText(this).apply {
+            hint = "通过可信渠道取得的 64 位发行方 SHA-256 指纹"
+        }
+        val fields = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(24, 8, 24, 8)
+            addView(keyInput)
+            addView(fingerprintInput)
+        }
 
         AlertDialog.Builder(this)
             .setTitle("设置可信发行方公钥")
-            .setMessage("请核对发行方公钥指纹后再保存，不要直接信任来源不明的公钥。")
-            .setView(input)
+            .setMessage("必须将计算出的指纹与发行方通过独立可信渠道提供的指纹逐字核对。")
+            .setView(fields)
             .setPositiveButton("验证并保存") { _, _ ->
                 try {
-                    val text = input.text.toString().trim()
+                    val text = keyInput.text.toString().trim()
+                    val expectedFingerprint =
+                        fingerprintInput.text.toString().trim()
+
+                    require(expectedFingerprint.matches(Regex("[0-9A-Fa-f]{64}"))) {
+                        "发行方指纹必须是 64 位十六进制字符"
+                    }
+
                     val key = IssuerIdentity.decodePublicKey(text)
-                    val fingerprint = IssuerIdentity.fingerprint(key)
+                    val actualFingerprint = IssuerIdentity.fingerprint(key)
+
+                    require(actualFingerprint.equals(expectedFingerprint, ignoreCase = true)) {
+                        "发行方公钥与可信指纹不匹配，未保存"
+                    }
 
                     prefs.edit()
                         .putString("trusted_issuer_key", text)
                         .apply()
 
-                    toast("已保存发行方指纹：${fingerprint.take(20)}…")
+                    toast("发行方公钥已验证并保存")
                 } catch (e: Exception) {
                     showError(e)
                 }
