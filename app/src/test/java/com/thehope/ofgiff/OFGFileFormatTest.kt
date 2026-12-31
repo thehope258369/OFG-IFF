@@ -54,9 +54,9 @@ class OFGFileFormatTest {
     }
 
     @Test
-    fun oversizedPayloadIsRejected() {
+    fun undersizedPayloadIsRejected() {
         val envelope = sampleEnvelope().copy(
-            encryptedPayload = ByteArray(OFGFileFormat.MAX_PAYLOAD_BYTES + 17)
+            encryptedPayload = ByteArray(15)
         )
 
         assertThrows(IllegalArgumentException::class.java) {
