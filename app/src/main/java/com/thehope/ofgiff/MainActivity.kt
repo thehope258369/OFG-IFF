@@ -3,9 +3,9 @@ package com.thehope.ofgiff
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.content.Intent
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
@@ -76,16 +76,11 @@ class MainActivity : Activity() {
             showTrustedIssuerDialog()
         }
 
-        body.addView(label(
-            "使用说明",
-            18,
-            true,
-            24
-        ))
+        body.addView(label("使用说明", 18, true, 24))
 
         body.addView(label(
             "1. 在接收设备上导出设备公钥和指纹。\n" +
-            "2. 在发行设备上选择 IFF，并填写接收设备公钥与指纹。\n" +
+            "2. 在发行设备上选择 IFF，并添加接收设备公钥与指纹。\n" +
             "3. 将生成的 OFG 文件和发行方公钥交给接收设备。\n" +
             "4. 接收设备先设置可信发行方公钥，再选择 OFG 文件解密。",
             14,
@@ -100,6 +95,7 @@ class MainActivity : Activity() {
         ))
 
         scroll.addView(body)
+
         root.addView(
             scroll,
             LinearLayout.LayoutParams(
@@ -163,8 +159,7 @@ class MainActivity : Activity() {
 
             showTextDialog(
                 "本机设备身份",
-                "设备指纹：\n$fingerprint\n\n" +
-                "设备公钥：\n$publicKey",
+                "设备指纹：\n$fingerprint\n\n设备公钥：\n$publicKey",
                 publicKey
             )
         } catch (e: Exception) {
@@ -180,8 +175,8 @@ class MainActivity : Activity() {
             showTextDialog(
                 "发行方身份",
                 "发行方指纹：\n$fingerprint\n\n" +
-                "发行方公钥：\n$publicKey\n\n" +
-                "请将公钥通过可信渠道交给接收设备。",
+                    "发行方公钥：\n$publicKey\n\n" +
+                    "请将公钥通过可信渠道交给接收设备。",
                 publicKey
             )
         } catch (e: Exception) {
@@ -200,9 +195,11 @@ class MainActivity : Activity() {
             .setPositiveButton("复制公钥") { _, _ ->
                 val clipboard =
                     getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+
                 clipboard.setPrimaryClip(
                     ClipData.newPlainText("OFG-IFF public key", copyText)
                 )
+
                 toast("公钥已复制")
             }
             .setNegativeButton("关闭", null)
@@ -219,10 +216,7 @@ class MainActivity : Activity() {
 
         AlertDialog.Builder(this)
             .setTitle("设置可信发行方公钥")
-            .setMessage(
-                "请核对发行方公钥指纹后再保存。" +
-                "不要直接信任来源不明的公钥。"
-            )
+            .setMessage("请核对发行方公钥指纹后再保存，不要直接信任来源不明的公钥。")
             .setView(input)
             .setPositiveButton("验证并保存") { _, _ ->
                 try {
@@ -248,18 +242,26 @@ class MainActivity : Activity() {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = mime
         }
+
         startActivityForResult(intent, request)
     }
 
     @Deprecated("Using activity result callback for broad Android compatibility")
     override fun onActivityResult(
         requestCode: Int,
-        resultCode: Int,
+        resultCode:
+        Int,
         data: Intent?
     ) {
         super.onActivityResult(requestCode, resultCode, data)
 
-        if (resultCode != RESULT_OK) return
+        if (resultCode != RESULT_OK) {
+            if (requestCode == requestCreateOutput) {
+                clearPendingOutput()
+            }
+            return
+        }
+
         val uri = data?.data ?: return
 
         when (requestCode) {
@@ -270,54 +272,141 @@ class MainActivity : Activity() {
     }
 
     private fun askRecipient(uri: Uri) {
-        val keyInput = EditText(this).apply {
-            hint = "OFG-DEVICE-1: 设备公钥"
-            minLines = 3
-            gravity = Gravity.TOP
-        }
+        val recipientFields =
+            mutableListOf<Pair<EditText, EditText>>()
 
-        val fingerprintInput = EditText(this).apply {
-            hint = "64 位 SHA-256 设备指纹"
-        }
-
-        val panel = LinearLayout(this).apply {
+        val fieldsContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(24, 8, 24, 8)
-            addView(keyInput)
-            addView(fingerprintInput)
         }
 
-        AlertDialog.Builder(this)
+        val scroll = ScrollView(this).apply {
+            addView(fieldsContainer)
+        }
+
+        fun addRecipientFields() {
+            if (recipientFields.size >= OFGFileFormat.MAX_RECIPIENTS) {
+                toast("单个文件最多授权 64 台设备")
+                return
+            }
+
+            val number = recipientFields.size + 1
+
+            val keyInput = EditText(this).apply {
+                hint = "设备 $number 公钥（OFG-DEVICE-1: 开头）"
+                minLines = 2
+                gravity = Gravity.TOP
+            }
+
+            val fingerprintInput = EditText(this).apply {
+                hint = "设备 $number 的 64 位 SHA-256 指纹"
+            }
+
+            fieldsContainer.addView(
+                label("接收设备 $number", 16, true, 12)
+            )
+
+            fieldsContainer.addView(keyInput)
+            fieldsContainer.addView(fingerprintInput)
+
+            recipientFields.add(keyInput to fingerprintInput)
+        }
+
+        addRecipientFields()
+
+        fieldsContainer.addView(Button(this).apply {
+            text = "＋ 添加另一台设备"
+            isAllCaps = false
+            setOnClickListener {
+                addRecipientFields()
+            }
+        })
+
+        val dialog = AlertDialog.Builder(this)
             .setTitle("添加接收设备")
-            .setMessage("填写接收设备导出的公钥和指纹。")
-            .setView(panel)
-            .setPositiveButton("开始加密") { _, _ ->
-                val key = keyInput.text.toString().trim()
-                val fingerprint = fingerprintInput.text.toString().trim()
+            .setMessage(
+                "可添加 1 到 ${OFGFileFormat.MAX_RECIPIENTS} 台设备。"
+            )
+            .setView(scroll)
+            .setPositiveButton("开始加密", null)
+            .setNegativeButton("取消", null)
+            .create()
 
-                runCrypto("正在读取并加密文件…") {
-                    val source = readLimited(
-                        uri,
-                        OFGFileFormat.MAX_PAYLOAD_BYTES
-                    )
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener {
+                    try {
+                        val recipients =
+                            recipientFields.mapIndexed { index, fields ->
 
-                    val result = OFGEnvelope.create(
-                        source,
-                        listOf(key to fingerprint),
-                        issuer
-                    )
+                                val key =
+                                    fields.first.text.toString().trim()
 
-                    source.fill(0)
-                    pendingBytes = result
-                    pendingName = "encrypted.ofg"
+                                val fingerprint =
+                                    fields.second.text.toString().trim()
 
-                    runOnUiThread {
-                        createOutputFile()
+                                require(key.isNotBlank()) {
+                                    "请填写第 ${index + 1} 台设备的公钥"
+                                }
+
+                                require(
+                                    fingerprint.matches(
+                                        Regex("[0-9A-Fa-f]{64}")
+                                    )
+                                ) {
+                                    "第 ${index + 1} 台设备的指纹必须是 64 位十六进制字符"
+                                }
+
+                                val decodedKey =
+                                    DeviceIdentity.decodePublicKey(key)
+
+                                val actualFingerprint =
+                                    DeviceIdentity.fingerprint(decodedKey)
+
+                                require(
+                                    actualFingerprint.equals(
+                                        fingerprint,
+                                        ignoreCase = true
+                                    )
+                                ) {
+                                    "第 ${index + 1} 台设备的公钥与指纹不匹配"
+                                }
+
+                                key to fingerprint
+                            }
+
+                        dialog.dismiss()
+
+                        runCrypto("正在读取并加密文件…") {
+                            val source = readLimited(
+                                uri,
+                                OFGFileFormat.MAX_PAYLOAD_BYTES
+                            )
+
+                            try {
+                                val result = OFGEnvelope.create(
+                                    source,
+                                    recipients,
+                                    issuer
+                                )
+
+                                pendingBytes = result
+                                pendingName = "encrypted.ofg"
+
+                                runOnUiThread {
+                                    createOutputFile()
+                                }
+                            } finally {
+                                source.fill(0)
+                            }
+                        }
+                    } catch (e: Exception) {
+                        showError(e)
                     }
                 }
-            }
-            .setNegativeButton("取消", null)
-            .show()
+        }
+
+        dialog.show()
     }
 
     private fun decryptSelected(uri: Uri) {
@@ -333,6 +422,7 @@ class MainActivity : Activity() {
                 }
                 .setNegativeButton("取消", null)
                 .show()
+
             return
         }
 
@@ -342,27 +432,30 @@ class MainActivity : Activity() {
                 OFGFileFormat.MAX_CONTAINER_BYTES
             )
 
-            val trustedKey =
-                IssuerIdentity.decodePublicKey(trustedText)
+            try {
+                val trustedKey =
+                    IssuerIdentity.decodePublicKey(trustedText)
 
-            val plain = OFGEnvelope.decrypt(
-                fileBytes,
-                trustedKey,
-                device
-            )
+                val plain = OFGEnvelope.decrypt(
+                    fileBytes,
+                    trustedKey,
+                    device
+                )
 
-            fileBytes.fill(0)
-            pendingBytes = plain
-            pendingName = "decrypted.iff"
+                pendingBytes = plain
+                pendingName = "decrypted.iff"
 
-            runOnUiThread {
-                createOutputFile()
+                runOnUiThread {
+                    createOutputFile()
+                }
+            } finally {
+                fileBytes.fill(0)
             }
         }
     }
 
     private fun createOutputFile() {
-        val bytes = pendingBytes ?: return
+        if (pendingBytes == null) return
 
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
@@ -377,41 +470,57 @@ class MainActivity : Activity() {
         val bytes = pendingBytes ?: return
 
         runCrypto("正在保存文件…") {
-            contentResolver.openOutputStream(uri)?.use {
-                it.write(bytes)
-                it.flush()
+            try {
+                contentResolver.openOutputStream(uri)?.use {
+                    it.write(bytes)
+                    it.flush()
+     
             } ?: throw IllegalStateException("无法创建输出文件")
 
-            bytes.fill(0)
-            pendingBytes = null
+            clearPendingOutput()
 
             runOnUiThread {
                 toast("文件保存成功")
                 status.text = "操作完成"
             }
+        } catch (e: Exception) {
+            clearPendingOutput()
+            throw e
         }
     }
 
-    private fun readLimited(uri: Uri, maximum: Int): ByteArray {
+    private fun clearPendingOutput() {
+        pendingBytes?.fill(0)
+        pendingBytes = null
+    }
+
+    private fun readLimited(
+        uri: Uri,
+        maximum: Int
+    ): ByteArray {
         val output = java.io.ByteArrayOutputStream()
 
         contentResolver.openInputStream(uri)?.use { input ->
             val buffer = ByteArray(64 * 1024)
-            var total = 0
 
-            while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
+            try {
+                var total = 0
 
-                total += count
-                require(total <= maximum) {
-                    "文件超过当前版本支持的大小限制"
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+
+                    total += count
+
+                    require(total <= maximum) {
+                        "文件超过当前版本支持的大小限制"
+                    }
+
+                    output.write(buffer, 0, count)
                 }
-
-                output.write(buffer, 0, count)
+            } finally {
+                buffer.fill(0)
             }
-
-            buffer.fill(0)
         } ?: throw IllegalStateException("无法读取所选文件")
 
         return output.toByteArray()
@@ -421,7 +530,9 @@ class MainActivity : Activity() {
         message: String,
         task: () -> Unit
     ) {
-        status.text = message
+        runOnUiThread {
+            status.text = message
+        }
 
         worker.execute {
             try {
@@ -438,19 +549,24 @@ class MainActivity : Activity() {
     private fun showError(error: Exception) {
         AlertDialog.Builder(this)
             .setTitle("操作失败")
-            .setMessage(error.message ?: error.javaClass.simpleName)
+            .setMessage(
+                error.message ?: error.javaClass.simpleName
+            )
             .setPositiveButton("确定", null)
             .show()
     }
 
     private fun toast(message: String) {
-        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+        Toast.makeText(
+            this,
+            message,
+            Toast.LENGTH_LONG
+        ).show()
     }
 
     override fun onDestroy() {
         worker.shutdown()
-        pendingBytes?.fill(0)
-        pendingBytes = null
+        clearPendingOutput()
         super.onDestroy()
     }
 }
