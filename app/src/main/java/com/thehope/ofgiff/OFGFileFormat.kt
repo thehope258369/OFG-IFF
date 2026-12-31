@@ -105,7 +105,7 @@ const val MAX_CONTAINER_BYTES =
         signedContent: ByteArray,
         signature: ByteArray
     ): ByteArray {
-        require(signedContent.size <= MAX_PAYLOAD_BYTES + 65536) {
+        require(signedContent.size <= MAX_CONTAINER_BYTES) {
             "签名内容过大"
         }
 
@@ -142,7 +142,7 @@ const val MAX_CONTAINER_BYTES =
      * before trusting or decrypting the envelope.
      */
     fun decode(fileBytes: ByteArray): DecodedEnvelope {
-        require(fileBytes.size <= MAX_PAYLOAD_BYTES + 65536) {
+        require(fileBytes.size <= MAX_CONTAINER_BYTES) {
             "OFG 文件超过允许大小"
         }
 
