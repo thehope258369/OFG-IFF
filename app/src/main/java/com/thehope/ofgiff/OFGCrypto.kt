@@ -1,7 +1,6 @@
 
 package com.thehope.ofgiff
 
-import android.util.Base64
 import java.io.ByteArrayOutputStream
 import java.security.AlgorithmParameters
 import java.security.KeyFactory
@@ -160,49 +159,41 @@ object OFGCrypto {
             hexToBytes(actualFingerprint)
 
         val ephemeralPair = generateEphemeralKeyPair()
-
-        val sharedSecret = deriveEcdh(
-            ephemeralPair,
-            recipientPublicKey
-        )
-
-        val ephemeralBytes = ephemeralPair.public.encoded
-
-        val wrappingKey = deriveWrappingKey(
-            sharedSecret,
-            fingerprintBytes,
-            ephemeralBytes
-        )
-
-        val nonce = ByteArray(NONCE_SIZE)
-        random.nextBytes(nonce)
-
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-
-        cipher.init(
-            Cipher.ENCRYPT_MODE,
-            SecretKeySpec(wrappingKey, "AES"),
-            GCMParameterSpec(TAG_BITS, nonce)
-        )
-
-        cipher.updateAAD(
-            buildAssociatedData(
+        val sharedSecret = deriveEcdh(ephemeralPair, recipientPublicKey)
+        try {
+            val ephemeralBytes = ephemeralPair.public.encoded
+            val wrappingKey = deriveWrappingKey(
+                sharedSecret,
                 fingerprintBytes,
                 ephemeralBytes
             )
-        )
+            try {
+                val nonce = ByteArray(NONCE_SIZE)
+                random.nextBytes(nonce)
 
-        val wrappedKey = cipher.doFinal(fileKey)
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(
+                    Cipher.ENCRYPT_MODE,
+                    SecretKeySpec(wrappingKey, "AES"),
+                    GCMParameterSpec(TAG_BITS, nonce)
+                )
+                cipher.updateAAD(
+                    buildAssociatedData(fingerprintBytes, ephemeralBytes)
+                )
 
-        sharedSecret.fill(0)
-        wrappingKey.fill(0)
-
-        return OFGFileFormat.RecipientRecord(
-            fingerprint = fingerprintBytes,
-            ephemeralPublicKey = ephemeralBytes,
-            wrapNonce = nonce,
-            wrappedFileKey = wrappedKey
-        )
+                val wrappedKey = cipher.doFinal(fileKey)
+                return OFGFileFormat.RecipientRecord(
+                    fingerprint = fingerprintBytes,
+                    ephemeralPublicKey = ephemeralBytes,
+                    wrapNonce = nonce,
+                    wrappedFileKey = wrappedKey
+                )
+            } finally {
+                wrappingKey.fill(0)
+            }
+        } finally {
+            sharedSecret.fill(0)
+        }
     }
 
     /**
@@ -370,33 +361,29 @@ object OFGCrypto {
             SecretKeySpec(hkdfSalt, "HmacSHA256")
         )
 
-        val pseudorandomKey =
-            extractMac.doFinal(sharedSecret)
-
+        val pseudorandomKey = extractMac.doFinal(sharedSecret)
         val info = ByteArrayOutputStream().apply {
             write(WRAP_INFO.toByteArray(Charsets.UTF_8))
             write(fingerprint)
             write(ephemeralPublicKey)
         }.toByteArray()
 
-        val expandMac =
-            Mac.getInstance("HmacSHA256")
+        try {
+            val expandMac = Mac.getInstance("HmacSHA256")
+            expandMac.init(SecretKeySpec(pseudorandomKey, "HmacSHA256"))
+            expandMac.update(info)
+            expandMac.update(0x01.toByte())
 
-        expandMac.init(
-            SecretKeySpec(
-                pseudorandomKey,
-                "HmacSHA256"
-            )
-        )
-
-        expandMac.update(info)
-        expandMac.update(0x01.toByte())
-
-        val output = expandMac.doFinal()
-
-        pseudorandomKey.fill(0)
-
-        return output.copyOf(KEY_SIZE)
+            val output = expandMac.doFinal()
+            try {
+                return output.copyOf(KEY_SIZE)
+            } finally {
+                output.fill(0)
+            }
+        } finally {
+            pseudorandomKey.fill(0)
+            info.fill(0)
+        }
     }
 
     private fun buildAssociatedData(
