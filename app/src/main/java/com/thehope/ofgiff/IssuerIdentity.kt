@@ -217,7 +217,7 @@ class IssuerIdentity(
 
         require(
             signedContent.size <=
-                OFGFileFormat.MAX_PAYLOAD_BYTES + 65536
+                OFGFileFormat.MAX_CONTAINER_BYTES
         ) {
             "待签名内容过大"
         }
